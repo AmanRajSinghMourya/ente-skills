@@ -11,7 +11,6 @@ Aman's personal skills for Ente work.
 | `/cleanup` | Closes fork PRs merged upstream, deletes their worktrees, branches and screenshots, and drafts the Notion update. `/cleanup <task>` does one; `/cleanup disk` frees build space. |
 | `/release` | Tests main before the RC, checks the RC, reads tester feedback (`/release check`), then the changelog and help docs (`/release done`). |
 | `/teach` | Ground-up explanation of any part of Ente, with diagrams, an interactive page and a Manim video. |
-| `/learn` | Turns something you keep repeating into a check, a skill line or a memory note. |
 | `/handoff` | A paste-ready message to continue a task in a fresh chat. |
 
 Helpers the commands call, also usable directly: `investigate`, `designer`,

@@ -1,139 +1,84 @@
 ---
 name: openpr
-description: Commit an Ente task and open its PR on Aman's fork. Typing /openpr is the approval. Adds the changes entry, gets a cross-model review, checks formatting and lint, then commits, pushes, runs gh pr create, reports a summary, drafts the Notion update and waits for the Codex bot's review. With "upstream", check conflicts against current ente/ente main and open a separate upstream PR once the fork PR has the Codex bot's thumbs-up; typing it is the approval. Use only when Aman types /openpr or asks to open the PR.
+description: Commit an Ente task and open its PR on Aman's fork, or with "upstream", open the ente/ente PR from the approved fork branch. Typing it is the approval. Use only when Aman types /openpr or asks to open the PR.
 disable-model-invocation: true
 ---
 
 # Open the PR
 
-Aman's flow has two steps. `/openpr` opens the PR on his fork
-`AmanRajSinghMourya/ente`. Once the Codex review bot gives that PR a 👍,
-`/openpr upstream` opens a separate PR from that reviewed fork branch targeting
-`ente/ente:main`. Keep the fork review PR intact; never
-retarget it as the upstream step. After the upstream PR merges, `/cleanup`
-closes the fork PR.
+`/openpr` ("at fork") opens a PR on `AmanRajSinghMourya/ente`. `/openpr upstream`
+("at ente") opens a separate PR from that approved branch to `ente/ente:main`.
+Never retarget the fork PR; `/cleanup` closes it after upstream merges.
 
-The Git and PR rules are in the global instructions (`~/.claude/CLAUDE.md` for
-Claude Code, `~/.codex/AGENTS.md` for Codex), in the "Ente" section. Read it
-now. It wins over this file. If that file is missing on this Mac, stop and
-tell Aman.
+The "Ente" section of the global instructions wins over this file. Use `gh`,
+never `yeet` or the GitHub connector.
 
-Do all GitHub work with the `gh` CLI. Never use Codex's `yeet` skill or the
-GitHub plugin/connector. They're slower.
+## Fork
 
-1. **Scope.** In the task worktree, check `git status` and the diff against
-   `origin/main`. Only this task's changes go in. Never restage or edit files
-   Aman staged.
-   Keep only the tests this change needs: each must catch a concrete wrong
-   behavior. Remove tests that repeat another test or restate the
-   implementation.
+1. **Scope.** Check `git status` and the diff against `origin/main`. Only this
+   task's changes go in. Never restage or edit files Aman staged. Remove tests
+   that repeat another test or restate the implementation.
 2. **Changes entry.** For a user-facing change in an app with a `changes/`
-   folder (for example `mobile/apps/photos/changes/`; read its README), add
-   `<slug>.md` with one past-tense bullet like the existing files. Skip it for
-   internal-only work such as refactors, tests or CI.
-3. **Built-in cleanups, in Claude Code only.** Run `/simplify` on the diff
-   (simpler code, reuse, no waste; it edits files). For changes to encryption,
-   auth, sharing or the server, also run `/security-review`. Codex has no
-   equivalent, so skip this step there.
-4. **Review.** Run the `challenge` skill, passing the task's new files from step 1
-   as `--new-files`. Check each finding against the source,
-   fix the confirmed ones within the task, and verify those fixes. Do at
-   most one re-review, then list what's still open.
-5. **Format and lint.** Check only changed files or packages with the matching
-   formatter and linter. For Dart, use
-   `dart format --output=none --set-exit-if-changed` on changed files and
-   `flutter analyze --no-pub` in
-   changed packages. For web, use Prettier on changed files and ESLint in
-   changed workspaces. For Go, use `gofmt -l` on changed files and `go vet`
-   on changed packages. For Rust, use package-scoped `cargo fmt --check` and
-   `cargo clippy` with the CI features. Fix new failures and rerun these checks.
-   Do not rerun implementation tests, builds or the full CI workflow here.
-6. **No approval step.** Aman typing `/openpr` is his OK to commit, push and
-   open the PR on his fork, so don't wait for another yes. It never covers
-   `ente/ente`: a PR there happens only through `/openpr upstream` or when
-   Aman tells you to. Stop and ask only if:
-   files are staged that aren't part of this task, the review left an open
-   finding that needs his call, format or lint still fails, or the fork can't
-   be synced.
+   folder, add `<slug>.md` with one past-tense bullet. Skip internal-only work.
+3. **Claude Code only.** Run `/simplify`, plus `/security-review` for encryption,
+   auth, sharing or server changes.
+4. **Review.** Run `challenge`, passing new files as `--new-files`. Check each
+   finding against the source and fix the confirmed ones. Re-review at most
+   once, then list what's open.
+5. **Format and lint** touched files once, in one command per stack prefixed
+   with `ENTE_FINAL_LINT=1`:
+   - Dart: `dart format --output=none --set-exit-if-changed <files>`, `dart
+     analyze --fatal-infos <files>`. Use `flutter analyze --no-pub` on the
+     package only if a public symbol was renamed or removed.
+   - Web: `npx prettier --check <files>`, `npx eslint <files>`, `tsc --noEmit`
+     in the touched workspace.
+   - Go: `gofmt -l <files>`, `go vet` and `staticcheck` on touched packages;
+     `govulncheck` only if `go.mod` changed. Never `scripts/lint.sh`.
+   - Rust: `cargo fmt --check -p <crate>`. Ask before clippy; use the CI
+     features from `mobile-lint.yml`.
 
-   **PR description.** Every PR gets a short body: one to three one-line
-   bullets explaining the problem and resulting behavior. Fold relevant choices
-   from `DECISIONS.md`, the chat and the linked Notion item into those bullets;
-   add a brief trade-off or deliberate omission only when a reviewer needs it.
-   No long paragraphs, empty sections or routine check lists. Don't ask merely
-   because the PR has a body. Use the same description for `/openpr upstream`.
+   Ignore failures already on `origin/main`. CI runs the full suite.
+6. **Commit.** Stage by explicit path. Never `git add -A`, `git commit -a` or
+   `git stash`.
+7. **Description.** One to three one-line bullets: the problem, the resulting
+   behavior, and any choice from `DECISIONS.md` a reviewer would question. Then
+   one line on what was tested, on which device or mode, and what wasn't. For a
+   visual change, add the `pr-assets` table. Keep the body in a file outside the
+   repo. Update it whenever a later push changes the behavior.
+8. **Sync and final review.** Run `gh repo sync AmanRajSinghMourya/ente --branch
+   main` (never `--force`) and confirm its `main` SHA equals `ente/ente`'s. Run
+   `challenge` in workflow mode on the final commit against that SHA. Fix
+   confirmed defects once, then rerun it on the new commit.
+9. **Publish.** Push to the fork, then `gh pr create --repo
+   AmanRajSinghMourya/ente --base main --body-file <file>`, ready unless Aman
+   says draft. Confirm head and base with `gh pr view`. In Codex, call
+   `attach_pull_request`.
+10. **Report** the link, what changed, review findings and fixes, and what's
+    untested. If the task came from a Notion item, draft its update: the link
+    under `## Pull requests` and `Dev` as in review. Write it after
+    Aman's OK. Don't search for an item.
+11. **Wait for the bot** with `pr-feedback`, which also covers later pushes.
 
-   For a visual change, use `pr-assets` for relevant screenshots: publish them
-   on a separate asset branch in the public fork and add its commit-pinned
-   Before/After table. Save the completed body outside the repo and pass it to
-   `gh pr create --body-file <file>`; PRs are still opened with `gh`.
-7. **Publish.** First bring the fork's `main` up to date, so the fork PR shows
-   only this task's commits: `gh repo sync AmanRajSinghMourya/ente --branch
-   main`. It only fast-forwards; never add `--force`. Then check that
-   `gh api repos/AmanRajSinghMourya/ente/branches/main --jq .commit.sha` equals
-   the same for `ente/ente`. If the sync fails because the histories diverged,
-   stop and tell Aman. Aman has approved this sync; it needs no extra question.
-   Check the repo-local commit identity per the global instructions. If anything
-   is already staged that isn't part of the agreed groups, stop and ask. Stage
-   each group by explicit path and commit it; never use `git add -A`,
-   `git commit -a` or `git stash`. Push to the remote that matches the target, and run
-   `gh pr create` (ready, not draft). Confirm head and base with `gh pr view`.
-8. **Summary.** Give Aman the PR link and one short message: what changed,
-   what the review found and what you fixed, the format/lint results, task
-   validation and what's untested, the commits, the PR title and target, and
-   the changes-entry wording. He can still ask for changes; push them to the
-   same branch.
-9. **Notion draft.** In the same message, show the update for the task's
-   Notion item: the PR link under a `## Pull requests` heading in the page body
-   (not `Notes`, which is the team's), and the `Dev` status (a fork PR is "in
-   review", not done). Write it after Aman's OK. No item or no Notion tools:
-   say so.
-10. **Wait for the Codex bot** on the fork PR, as in the `pr-feedback` skill.
-    Its review goes straight into `pr-feedback`; don't wait for Aman to ask.
+Stop and ask only if unrelated files are staged, a review is incomplete or needs
+Aman's call, lint still fails, or the fork sync fails.
 
-## `/openpr upstream`
+## Upstream
 
-1. **Find the fork PR** for this branch: `gh pr list --repo
-   AmanRajSinghMourya/ente --head <branch> --json number,url,title,body,headRefOid`.
-2. **Check the bot approved the head commit:** `wait_review.sh
-   AmanRajSinghMourya/ente <n> 1` from the `pr-feedback` skill must print
-   `approved`. Otherwise stop and tell Aman what it printed. Open review
-   comments go through `/pr-feedback` first.
-3. The local branch head must equal the fork PR's `headRefOid`. Otherwise stop.
-4. **Check current upstream.** Fetch `main` from the verified `ente/ente` remote,
-   or from `https://github.com/ente/ente.git` if no such remote exists. Use the
-   fetched commit SHA, not the fork's `origin/main`.
-   Run `git merge-tree --write-tree <upstream-main-sha> HEAD`. Exit 0 means no
-   Git conflicts, 1 means conflicts, and any other exit means the check failed.
-   This checks the merge without changing the index or worktree. Inspect the
-   PR diff with `git diff <upstream-main-sha>...HEAD` for unrelated changes.
+1. **Check approval.** Find the fork PR for this branch. Its `headRefOid` must
+   equal local HEAD, and `pr-feedback`'s `wait_review.sh AmanRajSinghMourya/ente
+   <n> 1 <sha>` must print `approved`. If the bot hasn't reviewed this head,
+   request it per `pr-feedback` and wait. Aman can waive this.
+2. **Check the merge.** Fetch `ente/ente` main and run `git merge-tree
+   --write-tree <main-sha> HEAD`: 0 is clean, 1 is conflicts. Check `git diff
+   <main-sha>...HEAD` for unrelated changes. If the task adds a migration, check
+   its number against main and open `ente/ente` PRs.
+3. **Review only what's new.** Reuse the fork's workflow review for the same
+   SHA. Run it again only if that head never had one.
+4. **Publish.** `gh pr create --repo ente/ente --head
+   AmanRajSinghMourya:<branch> --base main` with the fork PR's title and body
+   plus `Reviewed in [fork PR #<n>](<url>).` Confirm base, head repo and SHA. In
+   Codex, call `attach_pull_request`.
+5. **Report the link, then wait** with `pr-feedback`.
 
-   If this task adds server migrations, compare their numeric versions in
-   `server/migrations/` with current upstream `main` and the migration files
-   added by other open `ente/ente` PRs. List them with `gh pr list --repo
-   ente/ente --state open --limit 100 --json number,files,changedFiles`; inspect
-   only `server/migrations/` paths. If the listing hits the limit or a PR's
-   file count exceeds its returned files, paginate the affected API results
-   before claiming the check is complete. Different filenames with the same
-   version can merge cleanly but collide when migrations run; an up/down pair
-   is one migration. Stop publication on a collision, Git conflict or failed
-   check and report the files or PRs involved.
-   A pending PR's version isn't reserved; recheck before merge if main or the
-   competing PR changes. Resolve conflicts only within the authorized scope,
-   verify the resolution and get a fresh fork review for any new head, then
-   restart this upstream sequence at step 1. Never rebase or force-push the
-   published review branch to pass this gate.
-5. **No question.** Aman typing `/openpr upstream` is the OK. The target is
-   `ente/ente`, base `main`, head repository `AmanRajSinghMourya/ente`, the
-   fork branch, and the same title and body as the fork PR. It changes the
-   PR's target, not the source repository; it needs no push access to
-   `ente/ente`.
-6. **Publish a new upstream PR.** The reviewed head is already on the fork.
-   Run `gh pr create --repo ente/ente --head AmanRajSinghMourya:<branch>
-   --base main --title <title> --body-file <file>` (ready, not draft). Use the
-   same short description and asset tables as the fork PR.
-7. **Verify the result.** Read `gh api repos/ente/ente/pulls/<number>` and check
-   `base.repo.full_name == ente/ente`, `base.ref == main`,
-   `head.repo.full_name == AmanRajSinghMourya/ente`, the branch name and the
-   reviewed head SHA.
-   Leave the fork PR open; `/cleanup` closes it once `ente/ente` merges.
+A conflict, migration collision or defect goes back through the fork for a new
+approval. Never rebase or force-push the reviewed branch.
